@@ -14,9 +14,10 @@
     "keygen": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
     "typecheck": "tsc --noEmit -p .",
     "stub": "tsx --env-file=.env scripts/stub-zid.ts",
-    "start:stub": "ZID_OAUTH_BASE_URL=http://localhost:4010 ZID_API_BASE_URL=http://localhost:4010 APP_BASE_URL=http://localhost:3000 FRAME_ANCESTORS=http://localhost:4010 DATABASE_PATH=data/stub.db tsx --env-file=.env server/index.ts",
     "logs": "tsx scripts/logs.ts",
-    "test": "vite build --logLevel warn && node --import tsx --test --test-concurrency=1 tests/*.test.ts"
+    "test": "vite build --logLevel warn && node --import tsx --test --test-concurrency=1 tests/*.test.ts",
+    "init-env": "tsx scripts/init-env.ts",
+    "local": "tsx scripts/local.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

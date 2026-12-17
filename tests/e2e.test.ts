@@ -33,6 +33,7 @@ const env = {
   LOG_DIR: LOGS,
   LOG_STDOUT: "false",
   PREVIOUS_TOKEN_GRACE_SECONDS: "2",
+  MAINTENANCE_EVERY_MINUTES: "0.02", // the maintenance job runs every 1.2 s in tests
   STUB_PORT: "4019",
 };
 
@@ -212,16 +213,19 @@ describe("app events", () => {
     assert.equal((await hook({ store_id: 990001, app_id: 1 })).status, 422);
   });
 
-  test("an uninstall event is ignored while the store's tokens still work", async () => {
+  test("an uninstall event while the tokens still work only marks the store for a re-check", async () => {
     assert.equal((await hook({ store_id: 990001, app_id: 2000 })).status, 200);
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(installed(), 1);
+    const db = new DatabaseSync(DB);
+    const row = db.prepare("SELECT pending_removal_at FROM installs").get() as { pending_removal_at: number | null };
+    db.close();
+    assert.ok(row.pending_removal_at, "store marked pending removal");
   });
 
-  test("after Zid revokes the tokens, the event removes the store", async () => {
+  test("once Zid revokes the tokens, the maintenance job removes the store without a second event", async () => {
     await fetch(`${ZID}/_stub/uninstall`, { method: "POST" });
-    assert.equal((await hook({ store_id: 990001, app_id: 2000 })).status, 200);
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 3000));
     assert.equal(installed(), 0);
   });
 });

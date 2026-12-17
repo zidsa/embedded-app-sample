@@ -1,5 +1,6 @@
-// The session lives only in memory: never localStorage, never a cookie (third-party cookies
-// are often blocked inside the dashboard iframe).
+// The session is sent as a Bearer header, never as a cookie (third-party cookies are often
+// blocked inside the dashboard iframe). It lives in memory and in sessionStorage (see below),
+// never in localStorage.
 import { clientLog, isUnloading, setAuthProvider } from "./clientLog.ts";
 
 let session: string | null = null;

@@ -5,12 +5,12 @@ import express, { type NextFunction, type Request, type Response } from "express
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { config } from "./config.ts";
-import { decrypt, pkceChallenge, randomToken, safeEqual, sha256, sign } from "./crypto.ts";
+import { pkceChallenge, randomToken, safeEqual, sha256, sign } from "./crypto.ts";
 import { installs, launches, sessions } from "./db.ts";
 import { page } from "./pages.ts";
 import { captureProcessEvents, logger, setContext, withContext } from "./logger.ts";
-import { createSession, freshOAuth, maintenanceJob, oauthExpiry, redeemLaunchToken, rotateNow, sealOAuth } from "./tokens.ts";
-import { type OAuthTokens, ZidError, ZidUnreachableError, authorizeUrl, exchangeCode, getStore, listLowStockProducts, listOrders, setEmbeddedToken } from "./zid.ts";
+import { confirmRemoval, createSession, freshOAuth, maintenanceJob, oauthExpiry, redeemLaunchToken, rotateNow, sealOAuth } from "./tokens.ts";
+import { ZidError, ZidUnreachableError, authorizeUrl, exchangeCode, getStore, listLowStockProducts, listOrders, setEmbeddedToken } from "./zid.ts";
 
 const WEB_DIR = join(import.meta.dirname, "..", "dist", "web");
 const STATE_COOKIE = "zid_oauth_state";
@@ -154,7 +154,7 @@ app.get("/oauth/callback", async (req, res) => {
   // The Zid dashboard always opens the Redirection URL (/install), which sets the state cookie, so
   // every genuine callback carries a matching state. A callback without state (a stale tab, a
   // bookmark, a replay) is never trusted: the install is restarted once through /install instead.
-  if (!state && !cookie) {
+  if (!state) {
     if (req.cookies[RESTART_COOKIE]) {
       logger.warn("install.no_state_after_restart");
       res.clearCookie(RESTART_COOKIE, { path: "/oauth" });
@@ -469,30 +469,6 @@ app.post("/webhooks/app-events", (req, res) => {
   else logger.info("webhook.ignored", { app_event: event });
 });
 
-/**
- * Delete a store only when Zid confirms the app is gone: uninstall revokes the store's tokens, so
- * Zid answers 401/403. A forged event (someone who learned the header secret) cannot wipe a store
- * whose tokens still work.
- */
-async function confirmRemoval(storeId: string, event: string) {
-  const install = installs.get(storeId);
-  if (!install) {
-    logger.info("webhook.already_removed", { app_event: event });
-    return;
-  }
-  try {
-    await getStore(JSON.parse(decrypt(install.oauth_sealed, storeId)) as OAuthTokens);
-    logger.warn("webhook.removal_not_confirmed", { app_event: event, reason: "tokens still valid" });
-  } catch (error) {
-    if (error instanceof ZidError && (error.status === 401 || error.status === 403)) {
-      installs.remove(storeId);
-      logger.warn("webhook.store_removed", { app_event: event, confirmed_by: `zid_${error.status}` });
-    } else {
-      logger.error("webhook.removal_check_failed", { app_event: event, error });
-    }
-  }
-}
-
 app.use((_req, res) => {
   res.status(404).json({ error: "not_found" });
 });
@@ -520,6 +496,6 @@ app.listen(config.port, () => {
     trust_proxy: config.trustProxy,
     node: process.version,
   });
-  setTimeout(() => void maintenanceJob(), 10_000);
+  setTimeout(() => void maintenanceJob(), Math.min(10_000, config.maintenanceEveryMinutes * 60_000));
   setInterval(() => void maintenanceJob(), config.maintenanceEveryMinutes * 60_000);
 });

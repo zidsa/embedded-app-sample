@@ -21,6 +21,7 @@ db.exec(`
     previous_valid_until INTEGER,
     token_registered_at  INTEGER,
     low_stock_threshold  INTEGER NOT NULL DEFAULT 5,
+    pending_removal_at   INTEGER,                -- uninstall event received, removal not yet confirmed by Zid
     installed_at         INTEGER NOT NULL
   );
   CREATE UNIQUE INDEX IF NOT EXISTS installs_current ON installs(current_hash);
@@ -51,6 +52,9 @@ if (!columns.some((c) => c.name === "oauth_refreshed_at")) {
   db.exec("ALTER TABLE installs ADD COLUMN oauth_refreshed_at INTEGER");
   db.exec("UPDATE installs SET oauth_refreshed_at = installed_at");
 }
+if (!columns.some((c) => c.name === "pending_removal_at")) {
+  db.exec("ALTER TABLE installs ADD COLUMN pending_removal_at INTEGER");
+}
 
 // Only this user may read the database (tokens are encrypted, but hashes and IPs are not).
 for (const suffix of ["", "-wal", "-shm"]) {
@@ -70,6 +74,7 @@ export interface Install {
   previous_valid_until: number | null;
   token_registered_at: number | null;
   low_stock_threshold: number;
+  pending_removal_at: number | null;
   installed_at: number;
 }
 
@@ -98,7 +103,7 @@ export const installs = {
        ON CONFLICT(store_id) DO UPDATE SET store_name = excluded.store_name, store_url = excluded.store_url,
          oauth_sealed = excluded.oauth_sealed, oauth_expires_at = excluded.oauth_expires_at,
          oauth_refreshed_at = excluded.oauth_refreshed_at, current_hash = excluded.current_hash,
-         previous_hash = NULL, previous_valid_until = NULL,
+         previous_hash = NULL, previous_valid_until = NULL, pending_removal_at = NULL,
          token_registered_at = excluded.token_registered_at, installed_at = excluded.installed_at`,
     ).run(i.store_id, i.store_name, i.store_url, i.oauth_sealed, i.oauth_expires_at, i.now, i.current_hash, i.now, i.now);
   },
@@ -155,6 +160,17 @@ export const installs = {
     db
       .prepare("SELECT store_id FROM installs WHERE oauth_refreshed_at IS NULL OR oauth_refreshed_at < ?")
       .all(refreshedBefore) as unknown as { store_id: string }[],
+
+  /** Uninstall event received but Zid still accepts the tokens: re-check later. */
+  markPendingRemoval: (storeId: string, now: number) =>
+    db.prepare("UPDATE installs SET pending_removal_at = COALESCE(pending_removal_at, ?) WHERE store_id = ?").run(now, storeId),
+  clearPendingRemoval: (storeId: string) =>
+    db.prepare("UPDATE installs SET pending_removal_at = NULL WHERE store_id = ?").run(storeId),
+  pendingRemoval: () =>
+    db.prepare("SELECT * FROM installs WHERE pending_removal_at IS NOT NULL").all() as unknown as Install[],
+  /** Record a refresh attempt that Zid refused, so the job does not retry it every few minutes. */
+  markRefreshAttempt: (storeId: string, now: number) =>
+    db.prepare("UPDATE installs SET oauth_refreshed_at = ? WHERE store_id = ?").run(now, storeId),
 
   remove: (storeId: string) => {
     db.prepare("DELETE FROM sessions WHERE store_id = ?").run(storeId);

@@ -1,6 +1,6 @@
 // Embedded token lifecycle: one-time launch tokens, rotation, sessions, OAuth refresh.
 //
-// Concurrency rules (single process; see README "Running more than one instance"):
+// Concurrency rules (single process; see README "Before production"):
 // - A launch token is claimed synchronously (one SQL UPDATE … WHERE current_hash = ?) before any
 //   network call, so only one request can win it; parallel requests fall through to the grace path.
 // - Rotation and OAuth refresh run under per-store locks, so one store never has two rotations or
@@ -10,7 +10,7 @@ import { config } from "./config.ts";
 import { decrypt, encrypt, randomToken, sha256 } from "./crypto.ts";
 import { type Install, installs, launches, sessions } from "./db.ts";
 import { logger, setContext, withContext } from "./logger.ts";
-import { type OAuthTokens, refreshTokens, setEmbeddedToken } from "./zid.ts";
+import { type OAuthTokens, ZidError, getStore, refreshTokens, setEmbeddedToken } from "./zid.ts";
 
 // ---------------------------------------------------------------- per-store locks
 
@@ -174,18 +174,63 @@ export async function maintenanceJob() {
           await withContext({ storeId: store_id }, () => freshOAuth(store_id, true));
           refreshed += 1;
         } catch (error) {
-          logger.error("oauth.scheduled_refresh_failed", { store_id, error });
+          // Do not retry every few minutes: try again after the next refresh interval.
+          installs.markRefreshAttempt(store_id, Date.now());
+          const rejected = error instanceof ZidError && error.status >= 400 && error.status < 500;
+          logger.error(rejected ? "oauth.refresh_rejected_needs_reinstall" : "oauth.scheduled_refresh_failed", { store_id, error });
         }
       }
+      // Uninstall events arrive before Zid has revoked the tokens: confirm removals here.
+      const pending = installs.pendingRemoval();
+      for (const install of pending) await withContext({ storeId: install.store_id }, () => confirmRemoval(install.store_id, "recheck"));
       const purged = Number(sessions.purgeExpired(Date.now()).changes);
       const launchRows = Number(launches.purgeOlderThan(Date.now() - config.launchLogDays * 86_400_000).changes);
-      if (due.length || refreshDue.length || purged || launchRows)
+      if (due.length || refreshDue.length || pending.length || purged || launchRows)
         logger.info("job.maintenance.done", {
           rotation_candidates: due.length, rotated: ok, refresh_candidates: refreshDue.length, refreshed,
+          removal_rechecks: pending.length,
           sessions_purged: purged, launch_rows_purged: launchRows,
         });
     });
   } finally {
     jobRunning = false;
+  }
+}
+
+// ---------------------------------------------------------------- uninstall confirmation
+
+const REMOVAL_RECHECK_WINDOW_MS = 30 * 60_000;
+
+/**
+ * Delete a store only when Zid confirms the app is gone. Zid sends the uninstall event before it
+ * revokes the store's tokens, so the first check can still succeed: the store is then marked and
+ * re-checked by the maintenance job. Uninstall answers 401/403 once the tokens are revoked. If the
+ * tokens keep working for 30 minutes (for example the merchant reinstalled), the mark is cleared.
+ * A forged event (someone who learned the header secret) can therefore never wipe a working store.
+ */
+export async function confirmRemoval(storeId: string, reason: string) {
+  const install = installs.get(storeId);
+  if (!install) {
+    logger.info("removal.already_removed", { reason });
+    return;
+  }
+  try {
+    await getStore(JSON.parse(decrypt(install.oauth_sealed, storeId)) as OAuthTokens);
+    const since = install.pending_removal_at;
+    if (since && Date.now() - since > REMOVAL_RECHECK_WINDOW_MS) {
+      installs.clearPendingRemoval(storeId);
+      logger.warn("removal.cancelled", { reason, detail: "tokens still valid after 30 minutes" });
+    } else {
+      installs.markPendingRemoval(storeId, Date.now());
+      logger.info("removal.pending_recheck", { reason });
+    }
+  } catch (error) {
+    if (error instanceof ZidError && (error.status === 401 || error.status === 403)) {
+      installs.remove(storeId);
+      logger.warn("removal.done", { reason, confirmed_by: `zid_${error.status}` });
+    } else {
+      installs.markPendingRemoval(storeId, Date.now());
+      logger.error("removal.check_failed", { reason, error });
+    }
   }
 }

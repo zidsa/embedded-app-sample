@@ -23,7 +23,7 @@ in Arabic and English, with a Security tab that shows how the current launch was
 | Many stores | Every record keyed and queried by store id; the store always comes from the session |
 | Concurrency | Atomic launch claims, per-store locks for token rotation and OAuth refresh |
 | OAuth refresh | Scheduled every 30 days (refresh tokens last 1 year and work once) |
-| Uninstall | App events checked (secret header, app id) and confirmed with Zid before any data is deleted |
+| Uninstall | App events checked (secret header, app id); data deleted only once Zid confirms the tokens are revoked, re-checked because the event can arrive first |
 | Storage | Only hashes of tokens and sessions; OAuth tokens encrypted with AES-256-GCM |
 | Headers | `frame-ancestors` limited to the Zid dashboard, `Referrer-Policy: no-referrer`, strict CSP, `no-store` |
 | Logs | Structured JSON from server and browser, secrets redacted |
@@ -76,10 +76,9 @@ sequenceDiagram
 
 ```bash
 npm install
-cp .env.example .env    # then fill APP_ENCRYPTION_KEY, STATE_SECRET, WEBHOOK_SECRET with: npm run keygen
+npm run init-env        # creates .env with generated secrets and local placeholder credentials
 npm run build
-npm run stub            # fake Zid on http://localhost:4010
-npm run start:stub      # this app on http://localhost:3000, pointed at the fake Zid
+npm run local           # fake Zid on http://localhost:4010 and this app on http://localhost:3000
 ```
 
 Open `http://localhost:3000/install`, then `http://localhost:4010/dashboard`. Use **Apps › Stock Pulse
@@ -88,8 +87,8 @@ Open `http://localhost:3000/install`, then `http://localhost:4010/dashboard`. Us
 ## Run it with your Zid app
 
 1. Start a tunnel, for example `ngrok http 3000`, and copy its `https` address.
-2. In `.env`, set `APP_BASE_URL` to that address, and `ZID_CLIENT_ID` and `ZID_CLIENT_SECRET`
-   from your app's **General settings › API keys**.
+2. Create `.env` with `npm run init-env` (if you have not yet), then set `APP_BASE_URL` to that
+   address, and `ZID_CLIENT_ID` and `ZID_CLIENT_SECRET` from your app's **General settings › API keys**.
 3. Set `ZID_APP_ID` to your App Market ID, the number in your app's dashboard address
    `…/apps/<app_id>/embedded`. It is not the client ID.
 4. In the Partner Dashboard, configure your app:
@@ -115,7 +114,11 @@ test with and choose **Visit Site**.
 |---|---|---|
 | `APP_BASE_URL` | required | Public `https` address of this app |
 | `ZID_CLIENT_ID`, `ZID_CLIENT_SECRET` | required | Your app's OAuth credentials |
-| `ZID_APP_ID` | empty | App Market ID; when set, the merchant is sent into the dashboard after install |
+| `ZID_APP_ID` | empty | App Market ID. Required with a real Zid app: sends the merchant into the dashboard after install and is checked on app events |
+| `PORT` | `3000` | Port of this app |
+| `STUB_PORT` | `4010` | Port of the fake Zid (`npm run local`) |
+| `ZID_OAUTH_BASE_URL`, `ZID_API_BASE_URL`, `ZID_DASHBOARD_URL` | Zid production | Override only for testing |
+| `DATABASE_PATH` | `data/app.db` | SQLite file |
 | `APP_ENCRYPTION_KEY` | required | 32 bytes, base64: encrypts OAuth tokens at rest |
 | `STATE_SECRET` | required | Signs the OAuth state cookie |
 | `WEBHOOK_SECRET` | required | Value of the `X-Webhook-Secret` header on app events |
@@ -124,6 +127,8 @@ test with and choose **Visit Site**.
 | `PREVIOUS_TOKEN_GRACE_SECONDS` | `300` | How long a replaced launch token keeps working (the dashboard can reuse its URL for a few minutes) |
 | `SESSION_IDLE_MINUTES`, `SESSION_MAX_HOURS` | `15`, `8` | Session lifetime |
 | `OAUTH_REFRESH_EVERY_DAYS` | `30` | Scheduled OAuth refresh |
+| `MAINTENANCE_EVERY_MINUTES` | `5` | Background job: failed rotations, refresh, uninstall re-checks, purges |
+| `LAUNCH_LOG_DAYS` | `30` | How long launch records are kept |
 | `SCHEDULED_ROTATION_HOURS` | `24` | Rotate embedded tokens unused for this long |
 | `TRUST_PROXY` | `loopback` | Express `trust proxy`: which hops may set `X-Forwarded-For` |
 | `REQUIRE_IFRAME` | `true` | Refuse the embedded page when opened in a normal tab |
@@ -141,7 +146,7 @@ Builds the page, starts the fake Zid and the app, and checks:
 - framing headers and `no-store`;
 - a single OAuth refresh for parallel requests (refresh tokens work once);
 - "end every session";
-- app event checks and confirmation;
+- app event checks, and removal only after Zid revokes the tokens (re-checked by the background job);
 - that no secret reaches the logs.
 
 ## Logs
