@@ -1,0 +1,69 @@
+:root {
+  --plum: #3b1e54;
+  --violet: #7b4bc4;
+  --ink: #26222e;
+  --muted: #6b6676;
+  --line: #e7e1f0;
+  --bg: #f7f5fb;
+  --card: #fff;
+  --green: #1f8a70;
+  --amber: #b26b00;
+  --red: #c0392b;
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button {
+  font: inherit; cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--ink);
+  padding: 8px 14px; border-radius: 8px;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary { background: var(--violet); border-color: var(--violet); color: #fff; }
+input {
+  font: inherit; display: block; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 8px; min-width: 220px;
+}
+.muted { color: var(--muted); font-size: 14px; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.shell { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.brand { font-size: 22px; font-weight: 700; color: var(--plum); }
+.logo { color: var(--violet); }
+.store { text-align: end; display: grid; gap: 2px; font-size: 14px; }
+.store a { color: var(--violet); }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; overflow-x: auto; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 14px; color: var(--muted); }
+.tabs button.active { color: var(--plum); border-bottom-color: var(--violet); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.stack { display: grid; gap: 14px; }
+.card, .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.card h3 { margin: 0 0 12px; color: var(--plum); font-size: 16px; }
+.kpi { display: grid; gap: 6px; text-align: start; }
+.kpi:hover { border-color: var(--violet); }
+.kpi-value { font-size: 34px; font-weight: 700; color: var(--plum); }
+.row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: start; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 8px; }
+td { border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align: middle; }
+.product { display: flex; align-items: center; gap: 10px; }
+.product img, .ph { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--bg); flex: none; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #f0ebf8; font-size: 12px; }
+.pill.amber { background: #fff3dc; color: var(--amber); }
+.pill.red { background: #fde8e6; color: var(--red); }
+.pill.green { background: #e6f6f1; color: var(--green); }
+.facts { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; font-size: 14px; }
+.facts li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding-bottom: 8px; }
+.facts .ok { color: var(--green); }
+.facts .warn { color: var(--amber); }
+.danger { border-color: #f1c7c2; }
+.danger-btn { background: var(--red); border-color: var(--red); color: #fff; }
+.error, .error-box strong { color: var(--red); }
+.error-box { grid-column: 1 / -1; background: #fdf3f2; border: 1px solid #f1c7c2; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
+.error-box p { margin: 6px 0 10px; color: var(--ink); }
+.centered { min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 24px; max-width: 520px; margin: 0 auto; }
+.centered h2 { color: var(--plum); margin: 10px 0; }
+.icon { font-size: 40px; }
+.spinner { width: 34px; height: 34px; margin: 0 auto; border: 3px solid var(--line); border-top-color: var(--violet); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

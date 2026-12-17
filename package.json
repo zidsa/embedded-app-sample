@@ -1,0 +1,46 @@
+{
+  "name": "embedded-app-sample",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sample Zid embedded app: secure OAuth install, one-time launch tokens and sessions, multi-store. Express + React.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "vite build",
+    "start": "tsx --env-file=.env server/index.ts",
+    "dev": "concurrently -n web,api -c magenta,cyan \"vite build --watch\" \"tsx watch --env-file=.env server/index.ts\"",
+    "keygen": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"",
+    "typecheck": "tsc --noEmit -p .",
+    "stub": "tsx --env-file=.env scripts/stub-zid.ts",
+    "start:stub": "ZID_OAUTH_BASE_URL=http://localhost:4010 ZID_API_BASE_URL=http://localhost:4010 APP_BASE_URL=http://localhost:3000 FRAME_ANCESTORS=http://localhost:4010 DATABASE_PATH=data/stub.db tsx --env-file=.env server/index.ts",
+    "logs": "tsx scripts/logs.ts",
+    "test": "vite build --logLevel warn && node --import tsx --test --test-concurrency=1 tests/*.test.ts"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "^1.4.8",
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.15.0",
+    "@types/react": "^18.3.20",
+    "@types/react-dom": "^18.3.6",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zidsa/embedded-app-sample.git"
+  }
+}
